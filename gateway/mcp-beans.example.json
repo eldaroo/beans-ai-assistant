@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "beans": {
+      "command": "node",
+      "args": ["./beans-mcp.mjs"]
+    }
+  }
+}

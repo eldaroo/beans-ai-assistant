@@ -1,0 +1,14 @@
+# Database
+psycopg2-binary>=2.9.9
+
+# Models (Gemini path and the gateway chat model)
+langchain-core>=0.1.0
+langchain-google-genai>=1.0.0
+
+# Utilities
+python-dotenv>=1.0.0
+pydantic>=2.0.0
+redis>=5.0.0
+
+# Tests
+pytest>=7.4.0

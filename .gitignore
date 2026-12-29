@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+
+# Environment variables
+.env
+
+# Databases
+*.db
+*.sqlite
+
+# Logs
+*.log
+node_modules/
+.baileys_auth/
+
+# OS
+.DS_Store
+
+# Local data and configs
+data/
+configs/
+
+gateway/mcp-beans.json

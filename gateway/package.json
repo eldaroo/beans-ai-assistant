@@ -1,0 +1,11 @@
+{
+  "name": "beans-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Warm gateway in front of the Claude Code CLI, plus the MCP tools the assistant uses.",
+  "scripts": {
+    "start": "node gateway.mjs",
+    "test": "node test.mjs"
+  }
+}

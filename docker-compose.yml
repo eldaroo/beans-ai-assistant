@@ -1,0 +1,62 @@
+# Local development only. Every secret comes from .env; compose stops if one is missing.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: beansco
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: beansco_main
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U beansco"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: .
+    environment:
+      USE_POSTGRES: "true"
+      REDIS_ENABLED: "false"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: beansco_main
+      POSTGRES_USER: beansco
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN in .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      COOKIE_SECURE: "false"
+      BEANS_AI_GATEWAY_URL: ${BEANS_AI_GATEWAY_URL:-http://host.docker.internal:8080}
+      BEANS_AI_SHARED_SECRET: ${BEANS_AI_SHARED_SECRET:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Optional: docker compose --profile whatsapp up
+  whatsapp:
+    build:
+      context: .
+      dockerfile: Dockerfile.whatsapp
+    profiles: [whatsapp]
+    environment:
+      BACKEND_URL: http://backend:8000
+      BAILEYS_SCAN_PASSWORD: ${BAILEYS_SCAN_PASSWORD:-}
+    volumes:
+      - whatsapp_auth:/app/.baileys_auth
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  whatsapp_auth:

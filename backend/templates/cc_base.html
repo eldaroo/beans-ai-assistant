@@ -1,0 +1,281 @@
+{#- =========================================================================
+   cc_base.html — the single owner-facing base template (S1-shell).
+
+   Extracted from the shipped control_center.html so the home re-bases onto it
+   with no visible change (proven by a DOM-identity + CSS-rule-presence
+   self-regression of the before/after render). Carries the modern
+   Control Center design (indigo/Inter), the three owner job tabs (replacing the
+   per-module left rail), the theme toggle, the shared empty-state / skeleton /
+   page-enter components, and the Timonel chat slot. Every owner
+   page — the home and each module page — extends this one base, so the brand
+   converges once and is written once.
+
+   Context an owner route passes:
+     business_name : str   — tenant display name (topbar + title)
+     phone         : str   — tenant phone (routes, tab links)
+     tabs          : list  — nav.owner_tabs() [{id,label,count,items:[{module_id,label,route}]}]
+     active_tab    : str   — the selected tab id ('hoy'|'operacion'|'costos')
+     active_route  : str   — 'home' or a module_id (for a module page's active tab)
+   The home also passes `view` (the HomeView) and `tab_tiles`; module pages pass their own view.
+
+   Blocks a page fills: title, page_css, head_extra, content, footer, chat,
+   body_scripts.
+   ========================================================================= -#}
+{%- from "_cc_macros.html" import href_for -%}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{% block title %}{{ business_name }} · Control Center{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F6F7F9; --card:#FFFFFF; --line:#E4E7EC; --line-hover:#D0D5DD;
+  --text:#101828; --muted:#667085;
+  --accent:#4F46E5; --accent-hover:#4338CA; --accent-soft:#EEF0FE; --on-accent:#FFFFFF;
+  --good:#067647; --good-soft:#ECFDF3; --warn:#B54708; --warn-soft:#FFFAEB; --danger:#B42318; --danger-soft:#FEF3F2;
+  --shadow-card:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06);
+  --shadow-strip:0 2px 8px rgba(16,24,40,.08);
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C0E12; --card:#16181D; --line:#2A2E37; --line-hover:#3a404b;
+  --text:#E6E8EC; --muted:#98A2B3;
+  --accent:#818CF8; --accent-hover:#A5B0FC; --accent-soft:#1E2033; --on-accent:#0C0E12;
+  --good:#47C97E; --good-soft:#0F2A1D; --warn:#E0A458; --warn-soft:#2E2514; --danger:#F08C84; --danger-soft:#2E1816;
+  --shadow-card:none; --shadow-strip:none;
+}}
+:root[data-theme="dark"]{
+  --bg:#0C0E12; --card:#16181D; --line:#2A2E37; --line-hover:#3a404b;
+  --text:#E6E8EC; --muted:#98A2B3;
+  --accent:#818CF8; --accent-hover:#A5B0FC; --accent-soft:#1E2033; --on-accent:#0C0E12;
+  --good:#47C97E; --good-soft:#0F2A1D; --warn:#E0A458; --warn-soft:#2E2514; --danger:#F08C84; --danger-soft:#2E1816;
+  --shadow-card:none; --shadow-strip:none;
+}
+*{box-sizing:border-box} html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+
+/* Shell: a full-width topbar, the three-tab rail, and a centered content wrap
+   (S1, ported from the approved mockup). Timonel is the collapsed
+   drawer/launcher carried by _timonel_slot.html; the content region is full
+   width at rest. */
+.cc-topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--card)}
+.cc-brand{display:flex;align-items:center;gap:9px;font-weight:700}
+.cc-brand .dot{width:22px;height:22px;border-radius:7px;background:var(--accent)}
+.cc-brand small{color:var(--muted);font-weight:500;font-size:12px;margin-left:2px}
+.cc-toolbar{margin-left:auto;display:flex;align-items:center;gap:8px}
+.cc-pill{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 13px;color:var(--muted);cursor:pointer;min-height:44px;font:inherit;font-weight:500}
+.cc-pill:hover{border-color:var(--line-hover)}
+.cc-pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Three-tab rail: Hoy, Operación, Costos y producción. Rendered from
+   nav.owner_tabs() so adding a module group adds a tab with no edit here. On the
+   home the tabs toggle panels client-side (no new query); on a module page
+   they are links back to the home with the tab preselected. */
+.cc-tabs{display:flex;gap:4px;padding:10px max(16px,env(safe-area-inset-left,0px)) 0;border-bottom:1px solid var(--line);background:var(--card);overflow-x:auto}
+.cc-tab{display:inline-flex;align-items:center;gap:8px;background:transparent;border:0;border-bottom:2px solid transparent;padding:12px 14px;color:var(--muted);font:inherit;font-weight:600;min-height:44px;white-space:nowrap;cursor:pointer}
+.cc-tab:hover{color:var(--text)}
+.cc-tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.cc-tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
+.cc-tab .count{font-size:12px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+
+.cc-wrap{max-width:1320px;margin:0 auto;min-width:0;padding:22px max(16px,env(safe-area-inset-left,0px)) 64px}
+@media(min-width:1000px){.cc-wrap{padding:32px 32px 64px}}
+
+h1.page{font-size:28px;font-weight:700;margin:2px 0 2px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 24px}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-card);padding:24px;max-width:640px}
+.cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:18px;background:var(--accent);color:var(--on-accent);border:0;border-radius:10px;padding:13px 20px;font:inherit;font-weight:600;cursor:pointer;min-height:44px}
+.cta:hover{background:var(--accent-hover)}
+footer{margin:32px 0 8px;font-size:12px;color:var(--muted);text-align:center}
+
+/* Shared components: one empty-state, one skeleton loader, one page-enter,
+   available to every owner page built on the base. The new CRUD pages (later
+   cohorts) use these for their loading/empty states; the migrated read-only
+   pages keep their own .empty to preserve their exact pre-migration render. */
+.cc-empty{text-align:center;padding:40px 24px}
+.cc-empty h2{margin:0 0 8px;font-size:18px;font-weight:600}
+.cc-empty p{color:var(--muted);margin:0 auto;max-width:380px}
+.cc-skeleton{position:relative;overflow:hidden;background:var(--line);border-radius:8px;min-height:16px}
+.cc-skeleton-row{height:48px;border-radius:10px;margin:8px 0}
+.cc-skeleton-tile{height:120px;border-radius:12px}
+
+@media(prefers-reduced-motion:no-preference){
+  .tile,.att,.railitem,.cta{transition:background .14s ease,border-color .14s ease,color .14s ease,box-shadow .14s ease,transform .14s ease}
+  .reveal{animation:rise .32s cubic-bezier(.16,1,.3,1) both}
+  .cc-main-enter{animation:rise .3s cubic-bezier(.16,1,.3,1) both}
+  .cc-skeleton::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);animation:cc-shimmer 1.3s infinite}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .cc-skeleton::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent)}}
+  :root[data-theme="dark"] .cc-skeleton::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent)}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes cc-shimmer{to{transform:translateX(100%)}}
+}
+@media(prefers-reduced-motion:reduce){.reveal,.cc-main-enter{animation:fade .12s ease both}.cc-skeleton::after{display:none}@keyframes fade{from{opacity:0}to{opacity:1}}}
+{% block page_css %}{% endblock %}
+</style>
+{% block head_extra %}{% endblock %}
+</head>
+<body data-cc-phone="{{ phone }}" data-cc-route="{% if active_route is defined %}{{ active_route }}{% endif %}" data-cc-active-tab="{% if active_tab is defined %}{{ active_tab }}{% endif %}">
+<header class="cc-topbar">
+  <div class="cc-brand"><span class="dot"></span><span>{{ business_name }}<small>control center</small></span></div>
+  <div class="cc-toolbar">
+    <button class="cc-pill" id="themebtn" aria-label="Cambiar tema" aria-pressed="false" type="button">tema</button>
+  </div>
+</header>
+
+<nav class="cc-tabs" role="tablist" aria-label="Secciones">
+  {% for tab in (tabs if tabs is defined else []) %}
+  <a class="cc-tab" role="tab" id="cc-tab-{{ tab.id }}"
+     href="{{ href_for('/home/{phone}', phone) }}?tab={{ tab.id }}"
+     data-cc-tab="{{ tab.id }}"
+     {% if active_tab is defined and active_tab == tab.id %}aria-selected="true" aria-current="page"{% else %}aria-selected="false"{% endif %}>
+    {{ tab.label }}{% if tab.count %}<span class="count">{{ tab.count }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</nav>
+
+<main class="cc-wrap">
+  {% block content %}{% endblock %}
+  {% block footer %}<footer>{{ business_name }} control center</footer>{% endblock %}
+</main>
+
+{% block chat %}{% include "_timonel_slot.html" %}{% endblock %}
+
+<!-- Timonel chat factory (window.beansChat); the slot above binds to it. Deferred
+     so it does not block paint. ORDER IS LOAD-BEARING: this and the bridge below
+     MUST come BEFORE the Alpine tag, because deferred scripts run in document
+     order and Alpine auto-starts (scans x-data) the moment it executes. If Alpine
+     ran first, `beansChat` would be undefined when it initialises the slot and the
+     whole Timonel widget would die (opens by default, mic + close dead) — exactly
+     the 2026-10-21 regression from adding `defer` here while Alpine sat above. -->
+<script defer src="/static/js/chat_widget.js?v=20261022a"></script>
+<!-- Chat-to-screen refresh contract across the separate Control Center
+     documents. Consumes the widget's beans:refresh and
+     beans:navigate events; the widget itself is unchanged. Deferred, in order
+     after the widget. -->
+<script defer src="/static/js/cc_chat_bridge.js?v=20261019a"></script>
+<!-- Alpine powers the shared Timonel slot (and any page's Alpine CRUD factory).
+     Loaded LAST so every factory (window.beansChat, each page's CRUD factory) is
+     already defined when Alpine auto-starts and scans the DOM for x-data. All
+     three are deferred, so document order === execution order. -->
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<script>
+(function(){
+  var root=document.documentElement;
+  var btn=document.getElementById("themebtn");
+  function reflect(){var t=root.getAttribute("data-theme");var dark=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);if(btn)btn.setAttribute("aria-pressed",String(dark));}
+  if(btn){btn.addEventListener("click",function(){
+    var cur=root.getAttribute("data-theme");
+    var next=cur==="dark"?"light":(cur==="light"?"dark":(matchMedia("(prefers-color-scheme: dark)").matches?"light":"dark"));
+    root.setAttribute("data-theme",next);
+    try{localStorage.setItem("beans_cc_theme",next);}catch(e){}
+    reflect();
+  });}
+  try{var t=localStorage.getItem("beans_cc_theme");if(t)root.setAttribute("data-theme",t);}catch(e){}
+  reflect();
+})();
+</script>
+<!-- Module -> [id, route, tab] triples, rendered from the
+     registry so the shell tab-router can resolve a beans:navigate {tab, module}
+     to a tab switch plus the module's drill-in page with no server round-trip.
+     A list-of-triples (not a hand-built object) so `tojson` owns the escaping
+     and comma placement and the payload is always valid JSON. -->
+{%- set _ccmods = namespace(items=[]) -%}
+{%- for tab in (tabs if tabs is defined else []) -%}{%- for item in tab.items -%}{%- set _ccmods.items = _ccmods.items + [[item.module_id, item.route, tab.id]] -%}{%- endfor -%}{%- endfor -%}
+<script id="cc-modules" type="application/json">{{ _ccmods.items | tojson }}</script>
+<script>
+/* Shell tab-router. The tabs are real links to
+   /home?tab=<id>, so the server renders the right panel with JS off and a tab is
+   deep-linkable (home.py selects active_tab from ?tab=). On the home — the page
+   that carries the [data-cc-panel] sections — the router UPGRADES those links to
+   a no-reload, no-extra-query client switch. On a module page there are no
+   panels, so the tabs stay plain links that navigate to the home with the tab
+   preselected.
+
+   T-011 extends the router to consume a beans:navigate {tab, module} event: it
+   switches to the named owner tab and drills into the named module (navigating
+   the module's page when it is not the mounted one), and a navigate to the
+   module already mounted does not full-reload. The legacy domain-tab form of
+   beans:navigate (tab in {products,stock,sales,expenses}, no module) is left to
+   cc_chat_bridge.js; the two listeners partition the event space so neither
+   double-acts (extend the bridge, do not replace it). */
+(function(){
+  var body=document.body;
+  var tabs=Array.prototype.slice.call(document.querySelectorAll(".cc-tab"));
+  if(!tabs.length) return;
+  var ownerTabIds=tabs.map(function(t){ return t.getAttribute("data-cc-tab"); });
+  var panels=Array.prototype.slice.call(document.querySelectorAll("[data-cc-panel]"));
+  var hasPanel=function(id){ return panels.some(function(p){ return p.getAttribute("data-cc-panel")===id; }); };
+  function select(id){
+    tabs.forEach(function(t){ t.setAttribute("aria-selected", String(t.getAttribute("data-cc-tab")===id)); });
+    panels.forEach(function(p){ p.hidden = (p.getAttribute("data-cc-panel")!==id); });
+    if(id) body.setAttribute("data-cc-active-tab", id);
+  }
+  if(panels.length){
+    tabs.forEach(function(t){
+      t.addEventListener("click", function(e){
+        var id=t.getAttribute("data-cc-tab");
+        if(hasPanel(id)){
+          e.preventDefault(); select(id);
+          try{ var u=new URL(location.href); u.searchParams.set("tab", id); history.replaceState(null,"",u); }catch(_){}
+        }
+      });
+    });
+    var q=null; try{ q=new URLSearchParams(location.search).get("tab"); }catch(_){ }
+    var initial=hasPanel(q)?q:(body.getAttribute("data-cc-active-tab")||(panels[0]&&panels[0].getAttribute("data-cc-panel")));
+    if(initial) select(initial);
+  }
+
+  // --- beans:navigate {tab, module} consumer ---
+  // Timing contract: the owner-form {tab, module} navigate is dispatched
+  // PROGRAMMATICALLY (a tile drill-in, an explicit shell action), never on the
+  // AI turn that can also carry metadata.complete + redirect_to. Only the legacy
+  // domain-form (cc_chat_bridge.js) rides an AI turn, which is why that bridge
+  // alone needs the 1600ms NAV_GRACE to let a completion redirect win. An
+  // owner-form navigate therefore switches/assigns immediately with no grace; if
+  // a future emitter ever dispatches the owner-form on an AI completion turn,
+  // give this assign the same grace as the bridge.
+  var modules={}; try{
+    var _triples=JSON.parse((document.getElementById("cc-modules")||{}).textContent||"[]");
+    (_triples||[]).forEach(function(t){ if(t&&t[0]) modules[t[0]]={route:t[1], tab:t[2]}; });
+  }catch(_){ modules={}; }
+  var phone=body.getAttribute("data-cc-phone")||"";
+  function moduleHref(route){ return String(route||"").replace("{phone}", encodeURIComponent(phone)); }
+  window.addEventListener("beans:navigate", function(e){
+    var d=(e&&e.detail)||{};
+    var wantsModule = typeof d.module==="string" && d.module.length>0;
+    var wantsOwnerTab = typeof d.tab==="string" && ownerTabIds.indexOf(d.tab)!==-1;
+    // Not our shape (legacy domain form, or empty): cc_chat_bridge handles it.
+    if(!wantsModule && !wantsOwnerTab) return;
+
+    if(wantsModule){
+      var current=body.getAttribute("data-cc-route")||"";  // 'home' or a module_id
+      if(current===d.module) return;                        // already mounted: no full reload
+      var info=modules[d.module];
+      if(info && info.route){ window.location.assign(moduleHref(info.route)); return; }
+      // Unknown module with no route: best-effort switch to the requested/derived tab.
+      var fallbackTab = wantsOwnerTab ? d.tab : (info && info.tab);
+      if(fallbackTab && hasPanel(fallbackTab)) select(fallbackTab);
+      return;
+    }
+
+    // Owner-tab only (no module): switch tab. On the home (panels), client-side
+    // with no full reload; on a module page, navigate to the home with the tab.
+    if(panels.length && hasPanel(d.tab)){
+      select(d.tab);
+      try{ var u2=new URL(location.href); u2.searchParams.set("tab", d.tab); history.replaceState(null,"",u2); }catch(_){}
+    } else {
+      window.location.assign("/home/"+encodeURIComponent(phone)+"?tab="+encodeURIComponent(d.tab));
+    }
+  });
+})();
+</script>
+{% block body_scripts %}{% endblock %}
+</body>
+</html>
